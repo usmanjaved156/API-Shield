@@ -4,7 +4,7 @@
   "private": true,
   "description": "Unified REST API Functional (Newman + htmlextra), Performance (Apache JMeter), and OWASP Security CI Quality Gate Pipeline",
   "scripts": {
-    "api:start": "python -m uvicorn app.main:app --app-dir demo-api --host 127.0.0.1 --port 8000",
+    "api:start": "python -m uvicorn app.main:app --app-dir demo-api --host 127.0.0.1 --port 8000 --no-server-header",
     "test:unit": "python -m pytest",
     "test:postman": "python scripts/run_newman.py",
     "test:jmeter": "python scripts/run_jmeter.py",

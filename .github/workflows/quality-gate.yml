@@ -1,0 +1,146 @@
+name: API Shield — Unified Quality Gate Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      jmeter_threads:
+        description: "Concurrent Apache JMeter virtual users"
+        required: false
+        default: "25"
+      jmeter_loops:
+        description: "Iterations per JMeter virtual user"
+        required: false
+        default: "10"
+      simulate_bola_vuln:
+        description: "Simulate OWASP API1 BOLA vulnerability (tests gate failure)"
+        required: false
+        default: "false"
+      simulate_latency_ms:
+        description: "Simulate artificial latency in ms (e.g. 600 tests p95 SLA failure)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  static-lint-and-unit-tests:
+    name: "Stage 1 — Static Analysis & Unit Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Ruff static linter
+        run: python -m ruff check demo-api security scripts
+
+      - name: Run Demo API & SLA Gate unit/breach tests
+        run: python -m pytest -v
+
+  unified-quality-gate:
+    name: "Stage 2 — Unified API, JMeter Load & OWASP Security Gate"
+    needs: [static-lint-and-unit-tests]
+    runs-on: ubuntu-latest
+    env:
+      API_BASE_URL: "http://127.0.0.1:8000"
+      JMETER_THREADS: ${{ inputs.jmeter_threads || '25' }}
+      JMETER_RAMP_UP: "5"
+      JMETER_LOOPS: ${{ inputs.jmeter_loops || '10' }}
+      SIMULATE_BOLA_VULN: ${{ inputs.simulate_bola_vuln || 'false' }}
+      SIMULATE_LATENCY_MS: ${{ inputs.simulate_latency_ms || '0' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Set up Node.js 20 (Newman & htmlextra)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Set up Java 21 LTS (Apache JMeter 5.6.3)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Cache Apache JMeter 5.6.3 binary
+        uses: actions/cache@v4
+        with:
+          path: .tools/apache-jmeter-5.6.3
+          key: apache-jmeter-5.6.3
+
+      - name: Install Python & Node toolchain
+        run: |
+          pip install -r requirements.txt
+          npm ci --no-audit --no-fund
+          python -c "from scripts.run_jmeter import ensure_jmeter_binary; print(ensure_jmeter_binary())"
+
+      - name: Boot EuroShield SEPA Demo REST API
+        run: |
+          nohup python -m uvicorn app.main:app --app-dir demo-api --host 127.0.0.1 --port 8000 --no-server-header > demo-api.log 2>&1 &
+          python -c "import sys; from scripts.api_server_helper import wait_for_api; sys.exit(0 if wait_for_api('http://127.0.0.1:8000', 20) else 1)"
+
+      - name: "Layer 1 — Functional & JSON Schema Contracts (Newman + htmlextra)"
+        continue-on-error: true
+        run: python scripts/run_newman.py --base-url "${API_BASE_URL}" --skip-server-spawn
+
+      - name: "Layer 2 — Performance & Concurrent Load Test (Apache JMeter 5.6.3)"
+        continue-on-error: true
+        run: |
+          python scripts/run_jmeter.py \
+            --base-url "${API_BASE_URL}" \
+            --threads "${JMETER_THREADS}" \
+            --ramp-up "${JMETER_RAMP_UP}" \
+            --loops "${JMETER_LOOPS}" \
+            --skip-server-spawn
+
+      - name: "Layer 3 — OWASP API Security Top 10 Sanity Audit"
+        continue-on-error: true
+        run: python security/owasp_api_scanner.py --base-url "${API_BASE_URL}" --skip-server-spawn
+
+      - name: "Enforce Unified SLA Quality Gate Verdict"
+        id: sla_gate
+        run: python scripts/evaluate_sla.py --layers functional,performance,security
+
+      - name: Publish Unified Quality Gate & OWASP Summary to GitHub Step Summary
+        if: always()
+        run: |
+          if [ -f reports/quality-gate/quality-gate-summary.md ]; then
+            cat reports/quality-gate/quality-gate-summary.md >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f reports/security/security-summary.md ]; then
+            cat reports/security/security-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload All HTML Dashboards, JTL Telemetry & Audit Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-shield-quality-gate-reports
+          path: |
+            reports/quality-gate/
+            reports/newman/
+            reports/jmeter/
+            reports/security/
+          retention-days: 14

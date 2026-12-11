@@ -62,6 +62,7 @@ def ensure_demo_api_running(base_url: str, allow_spawn: bool = True) -> Iterator
         host,
         "--port",
         str(port),
+        "--no-server-header",
         "--log-level",
         "warning",
     ]
