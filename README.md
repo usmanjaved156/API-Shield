@@ -10,6 +10,8 @@
 [![Apache JMeter](https://img.shields.io/badge/Apache_JMeter-5.6.3_Non--GUI-D22128?logo=apachejmeter&logoColor=white)](https://jmeter.apache.org/)
 [![OWASP API Top 10](https://img.shields.io/badge/OWASP-API_Security_Top_10_(2023)-000000?logo=owasp&logoColor=white)](https://owasp.org/API-Security/)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose_Ready-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
+[![User Manual](https://img.shields.io/badge/Docs-Full_User_Manual-0ea5e9)](./docs/USER_MANUAL.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 </div>
@@ -24,13 +26,13 @@
 4. [Summary](#summary)
 5. [Executive Overview & Deterministic SEPA Target API](#1-executive-overview--deterministic-sepa-target-api)
 6. [System Architecture & Pipeline Flow](#2-system-architecture--pipeline-flow)
-7. [Quality Gate SLA Criteria & Verification Matrices](#3-quality-gate-sla-criteria--verification-matrices)
-8. [Live Visual Reports & Telemetry Screenshots](#4-live-visual-reports--telemetry-screenshots)
-9. [Quickstart & Local Run Instructions](#5-quickstart--local-run-instructions-windows-linux-macos--docker)
+7. [Quality Gate SLA Criteria & OWASP Verification Matrices](#3-quality-gate-sla-criteria--owasp-verification-matrices)
+8. [Product Screenshots & Live Telemetry Walkthrough (10 Views)](#4-product-screenshots--live-telemetry-walkthrough)
+9. [Step-by-Step User Manual & Execution Guide](#5-step-by-step-user-manual--execution-guide)
 10. [CI/CD Orchestration (GitHub Actions & Jenkins)](#6-cicd-orchestration-github-actions--declarative-jenkinsfile)
 11. [Git Release Tags (Phased Engineering Progression)](#7-git-release-tags-phased-engineering-progression)
 12. [Future Roadmap & What Can Be Improved](#8-future-roadmap--what-can-be-improved)
-13. [Contributing](#9-contributing)
+13. [Contribution Guide & How to Extend API Shield](#9-contribution-guide--how-to-extend-api-shield)
 14. [License](#10-license)
 
 ---
@@ -69,7 +71,7 @@ API Shield resolves each bottleneck through a deterministic, single-verdict DevS
 - **Layer 2 — Performance & Load:** **Apache JMeter 5.6.3** non-GUI test plan (**25 concurrent VUs × 10 loops = 1,000 steady-state samples**) with auto-provisioned CLI runner and official JMeter HTML Dashboard.
 - **Layer 3 — API Security:** Lightweight **Python OWASP API Security Top 10 (2023)** auditor (**12 security controls**) producing JSON, Markdown, and dark-mode HTML audit reports.
 - **Unified Quality Gate:** `scripts/evaluate_sla.py` + `config/sla_thresholds.json` producing `quality-gate-summary.md` (`$GITHUB_STEP_SUMMARY`), `quality-gate-dashboard.html`, and `quality-gate-verdict.json`.
-- **CI/CD Targets:** Live **GitHub Actions** (`.github/workflows/quality-gate.yml`), enterprise declarative **`Jenkinsfile`** (parallel stages + `publishHTML`), and **`docker-compose.yml`** (`--profile gate`).
+- **Full Documentation & Manual:** Complete step-by-step walkthrough below plus deep-dive operations reference in **[`docs/USER_MANUAL.md`](./docs/USER_MANUAL.md)** and contributor cookbook in **[`CONTRIBUTING.md`](./CONTRIBUTING.md)**.
 
 ---
 
@@ -78,8 +80,13 @@ API Shield resolves each bottleneck through a deterministic, single-verdict DevS
 To guarantee **100% offline and CI reproducibility** with zero external network flakiness, `demo-api/` implements a realistic European SEPA digital banking microservice (**EuroShield SEPA Core Ledger API**):
 
 - **Domain Endpoints:** Readiness & metadata (`/health`, `/api/v1/meta`, `/openapi.json`), OAuth2/JWT issuance & principal inspection (`/api/v1/auth/token`, `/api/v1/auth/me`), scoped SEPA account queries (`/api/v1/accounts`, `/api/v1/accounts/{account_id}`), full SEPA credit transfer lifecycle with `Idempotency-Key` deduplication & atomic balance refund (`/api/v1/transfers`, `PATCH .../cancel`, `DELETE ...`), and BaFin compliance audit logs (`/api/v1/admin/audit-logs`).
+- **Seeded Sandbox Test Accounts:**
+  | Principal | Email | Password | Role | Account ID | Seeded German IBAN |
+  | :--- | :--- | :--- | :--- | :--- | :--- |
+  | **Alice Lindemann** | `customer.alice@euroshield.eu` | `EuroShield!Alice2026` | `customer` | `ACC-DE-1001` | `DE89370400440532013000` |
+  | **Bob Becker** | `customer.bob@euroshield.eu` | `EuroShield!Bob2026` | `customer` | `ACC-DE-1002` | `DE44500105175407324931` |
+  | **Clara Hartmann** | `auditor.admin@euroshield.eu` | `EuroShield!Admin2026` | `admin` | *(All)* | *(Compliance Auditor)* |
 - **Built-in DevSecOps Hardening:** Thread-safe `RLock` ledger store supporting high-concurrency JMeter load, strict Pydantic v2 `extra="forbid"` schemas, BOLA ownership checks, BFLA admin guards, sliding-window rate limiting (`429 Too Many Requests` + `Retry-After`), HTTP `TRACE` blocking (`405`), and full OWASP defensive headers.
-- **Deterministic Breach Simulation:** Environment toggles (`SIMULATE_BOLA_VULN=true`, `SIMULATE_MISSING_HEADERS=true`, `SIMULATE_LATENCY_MS=600`) allow engineers and CI pipelines to verify that the Quality Gate actively catches regressions and blocks promotion.
 
 ---
 
@@ -149,7 +156,9 @@ API-Shield/
 │   │   └── test_demo_api.py                # FastAPI functional & security unit/integration tests
 │   ├── Dockerfile                          # Hardened non-root Python 3.12 container with HEALTHCHECK
 │   └── requirements.txt
-├── docs/screenshots/                       # Verified 2x Retina screenshots of all live HTML reports
+├── docs/
+│   ├── screenshots/                        # 10 verified 2x Retina product & telemetry screenshots
+│   └── USER_MANUAL.md                      # Complete step-by-step operations & troubleshooting manual
 ├── jmeter/
 │   └── api_shield_load_test.jmx            # Parameterized JMeter 5.6.3 plan (setUp JWT + 4 load samplers)
 ├── postman/
@@ -168,7 +177,7 @@ API-Shield/
 │   └── owasp_api_scanner.py                # 12-control OWASP API Security Top 10 (2023) scanner
 ├── .env.example                            # Documented environment & breach-simulation variables
 ├── CODE_OF_CONDUCT.md
-├── CONTRIBUTING.md
+├── CONTRIBUTING.md                         # Contributor setup, module rules & extension cookbook
 ├── docker-compose.yml                      # Demo API service + optional containerized gate profile
 ├── Jenkinsfile                             # Enterprise declarative Jenkins pipeline (parallel stages)
 ├── LICENSE
@@ -179,7 +188,7 @@ API-Shield/
 
 ---
 
-## 3. Quality Gate SLA Criteria & Verification Matrices
+## 3. Quality Gate SLA Criteria & OWASP Verification Matrices
 
 ### Unified CI/CD SLA Gate Thresholds (`config/sla_thresholds.json`)
 
@@ -213,92 +222,139 @@ API-Shield/
 
 ---
 
-## 4. Live Visual Reports & Telemetry Screenshots
+## 4. Product Screenshots & Live Telemetry Walkthrough
 
-### 1. Unified DevSecOps Quality Gate Executive Dashboard (`reports/quality-gate/quality-gate-dashboard.html`)
+### 4.1 Unified Executive Quality Gate — Release Approved (`PASSED`)
+Generated automatically at `reports/quality-gate/quality-gate-dashboard.html`, aggregating Newman contract assertions, JMeter p95/p99 latency & throughput, and OWASP security findings into one release verdict:
 
 ![Unified DevSecOps Quality Gate Dashboard](docs/screenshots/01-unified-quality-gate-dashboard.png)
 
-### 2. Postman / Newman `htmlextra` Functional & Contract Report (`reports/newman/newman-report.html`)
+### 4.2 Unified Executive Quality Gate — Release Blocked on SLA Breach (`QUALITY GATE BLOCKED`)
+When Chaos / Fault Injection flags (`SIMULATE_BOLA_VULN=true`, `SIMULATE_LATENCY_MS=530`) are enabled, the pipeline catches the contract failure, `p95 >= 500 ms` latency spike, and `2` Critical OWASP BOLA vulnerabilities, blocking release promotion (`exit code 1`):
 
-![Newman htmlextra Functional Contract Report](docs/screenshots/02-newman-htmlextra-report.png)
+![Quality Gate Blocked on Simulated Breach](docs/screenshots/02-quality-gate-blocked-breach.png)
 
-### 3. Official Apache JMeter 5.6.3 HTML Load & APDEX Dashboard (`reports/jmeter/html-dashboard/index.html`)
+### 4.3 One-Command Unified CLI Pipeline Execution (`python scripts/run_quality_gate.py`)
+Single-command terminal execution sequentially running Newman, Apache JMeter 5.6.3, the 12-control OWASP scanner, and the Markdown SLA scorecard:
 
-![Apache JMeter Performance Dashboard](docs/screenshots/03-jmeter-performance-dashboard.png)
+![Unified CLI Pipeline Terminal Output](docs/screenshots/03-cli-unified-pipeline-terminal.png)
 
-### 4. OWASP API Security Top 10 Automated Audit Report (`reports/security/security-report.html`)
+### 4.4 Layer 1 — Postman / Newman `htmlextra` Summary Dashboard (`reports/newman/newman-report.html`)
+Interactive dark-theme `htmlextra` summary confirming **22 requests**, **31 JSON Schema & business assertions**, and **0 failures**:
 
-![OWASP API Security Top 10 Audit Report](docs/screenshots/04-owasp-security-audit-report.png)
+![Newman htmlextra Functional Contract Summary](docs/screenshots/04-newman-htmlextra-report.png)
 
-### 5. EuroShield SEPA Core Ledger OpenAPI 3.1 / Swagger UI (`/docs`)
+### 4.5 Layer 1 — Newman `htmlextra` Request Folders, Headers & Assertion Drill-Down
+Detailed per-request inspection inside `newman-report.html` showing HTTP timings, headers, payloads, and `100%` assertion pass bars:
 
-![EuroShield SEPA Core Ledger OpenAPI UI](docs/screenshots/05-euroshield-openapi-swagger.png)
+![Newman htmlextra Requests Drilldown](docs/screenshots/05-newman-htmlextra-requests-detail.png)
+
+### 4.6 Layer 2 — Official Apache JMeter 5.6.3 APDEX & Statistics Dashboard (`reports/jmeter/html-dashboard/index.html`)
+Official JMeter HTML report verifying **APDEX `1.000`**, **1,002 total executions**, **`0.00%` error rate**, and **`184+ tx/s`** throughput:
+
+![Apache JMeter APDEX and Statistics Dashboard](docs/screenshots/06-jmeter-performance-dashboard.png)
+
+### 4.7 Layer 2 — Apache JMeter Response Time Percentiles & Distribution Charts
+Interactive response-time percentile curves generated directly from `results.jtl`:
+
+![Apache JMeter Response Time Percentiles Charts](docs/screenshots/07-jmeter-response-time-percentiles.png)
+
+### 4.8 Layer 3 — OWASP API Security Top 10 Audit (`0 VULNERABILITIES — COMPLIANT`)
+Generated at `reports/security/security-report.html`, auditing all 12 controls across API1 (BOLA), API2 (Auth/JWT), API3 (Property/Mass Assignment), API4 (Rate Limits), API5 (BFLA), and API8 (Headers/CORS/Injection):
+
+![OWASP API Security Top 10 Compliant Report](docs/screenshots/08-owasp-security-audit-report.png)
+
+### 4.9 Layer 3 — OWASP API Security Audit Catching Simulated BOLA Vulnerability (`SECURITY FINDINGS DETECTED`)
+Demonstrates `SEC-01` and `SEC-02` flagging `CRITICAL` cross-tenant account & transfer IDOR breaches when `SIMULATE_BOLA_VULN=true` is injected:
+
+![OWASP API Security Breach Detection Report](docs/screenshots/09-owasp-security-breach-detected.png)
+
+### 4.10 Target SUT — EuroShield SEPA Core Ledger OpenAPI 3.1 / Swagger UI (`/docs`)
+Self-contained FastAPI target service exposing interactive OpenAPI 3.1 contracts across System, Authentication, SEPA Accounts, SEPA Transfers, Compliance Admin, and Chaos Reset endpoints:
+
+![EuroShield SEPA Core Ledger OpenAPI UI](docs/screenshots/10-euroshield-openapi-swagger.png)
 
 ---
 
-## 5. Quickstart & Local Run Instructions (Windows, Linux, macOS & Docker)
+## 5. Step-by-Step User Manual & Execution Guide
+
+> **Full Operations Reference:** For Postman Desktop GUI import steps, JMeter GUI inspection, `curl` API walkthroughs, custom SLA configuration, and troubleshooting FAQs, see **[`docs/USER_MANUAL.md`](./docs/USER_MANUAL.md)**.
 
 ### Prerequisites
 
 - **Python** `>= 3.11`
 - **Node.js** `>= 20.0.0` (executes headless Newman + `htmlextra`)
-- **Java JRE/JDK** `>= 17` (executes Apache JMeter 5.6.3 — **JMeter itself is auto-downloaded into `.tools/` on first run** if not already installed)
+- **Java JRE/JDK** `>= 17` (executes Apache JMeter 5.6.3 — **the JMeter 5.6.3 binary itself is automatically downloaded & cached into `.tools/` on first run**)
 
-### Option A — One-Command Local Execution (Auto-Spawns Demo API)
+### Step 1 — Clone Repository & Install Toolchain
 
 ```bash
-# 1. Clone repository
 git clone https://github.com/usmanjaved156/API-Shield.git
 cd API-Shield
 
-# 2. Create Python virtual environment & install dependencies
+# Create and activate Python virtual environment
 python -m venv .venv
 # Linux / macOS / WSL:
 source .venv/bin/activate
 # Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 
+# Install Python & Node dependencies
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 npm ci
+```
 
-# 3. Run the ENTIRE 4-stage Quality Gate (auto-starts Demo API, runs Newman + JMeter + OWASP + SLA Gate)
+### Step 2 — Run the Complete 4-Stage Unified Quality Gate (One Command)
+
+Every runner automatically starts `demo-api` in the background if it is not already running, waits for `/health` readiness, executes the tests, and tears down cleanly:
+
+```bash
 python scripts/run_quality_gate.py
 ```
 
-### Option B — Run Individual QA Layers or Custom Load Profiles
+After completion (~16 seconds), open the generated HTML dashboards:
+- **Unified Quality Gate Dashboard:** `reports/quality-gate/quality-gate-dashboard.html`
+- **Newman `htmlextra` Contract Report:** `reports/newman/newman-report.html`
+- **Apache JMeter Performance Dashboard:** `reports/jmeter/html-dashboard/index.html`
+- **OWASP API Security Top 10 Report:** `reports/security/security-report.html`
+
+### Step 3 — Run Individual QA Layers, Unit Tests, or Custom Load Profiles
 
 ```bash
-# Run Unit & SLA Gate Breach Self-Tests + Ruff Static Linter
+# Static Linter (Ruff) + Unit & SLA Breach Self-Tests (Pytest)
 python -m ruff check demo-api security scripts
 python -m pytest -v
 
-# Layer 1 Only: Headless Postman/Newman Functional & Contract Suite
+# Start EuroShield SEPA Demo API interactively (Swagger UI at http://127.0.0.1:8000/docs)
+npm run api:start
+
+# Layer 1 Only: Postman/Newman Functional & JSON Schema Contract Suite
 python scripts/run_newman.py
 
-# Layer 2 Only: Apache JMeter Non-GUI Load Test (custom 50 VUs, 20 loops = 4,000 samples)
+# Layer 2 Only: Apache JMeter Non-GUI Load Test (custom 50 VUs × 20 loops = 4,000 samples)
 python scripts/run_jmeter.py --threads 50 --ramp-up 5 --loops 20
 
 # Layer 3 Only: Python OWASP API Security Top 10 Audit
 python security/owasp_api_scanner.py
 
-# Layer 4 Only: Re-evaluate existing artifacts against config/sla_thresholds.json
+# Layer 4 Only: Re-evaluate existing report artifacts against config/sla_thresholds.json
 python scripts/evaluate_sla.py --layers functional,performance,security
 ```
 
-### Option C — Fully Containerized Execution via Docker Compose
+### Step 4 — Containerized Execution with Docker Compose
 
 ```bash
-# Start only the hardened EuroShield SEPA Demo REST API on http://127.0.0.1:8000
+# Run only the hardened non-root EuroShield SEPA Demo API on port 8000
 docker compose up -d --build demo-api
 
 # Or run BOTH the Demo API and the containerized Quality Gate Runner end-to-end
 docker compose --profile gate up --build --abort-on-container-exit
 ```
 
-### Testing Failure Mode (Chaos / SLA Breach Simulation)
+### Step 5 — Verify Failure Mode (Chaos / SLA Breach Simulation)
 
-Verify that the Quality Gate actively fails the build (`exit code 1`) when a security regression or latency spike is introduced:
+Test that the Quality Gate actively blocks non-compliant builds (`exit code 1`):
 
 ```bash
 # Linux / macOS: inject an intentional OWASP API1 BOLA vulnerability
@@ -313,11 +369,11 @@ $env:SIMULATE_LATENCY_MS="600"; python scripts/run_quality_gate.py; Remove-Item 
 ## 6. CI/CD Orchestration (GitHub Actions & Declarative Jenkinsfile)
 
 1. **GitHub Actions (`.github/workflows/quality-gate.yml`):**
-   - Triggered automatically on `push` and `pull_request` to `main`, plus manual `workflow_dispatch` supporting custom `jmeter_threads`, `jmeter_loops`, `simulate_bola_vuln`, and `simulate_latency_ms` inputs.
-   - **Stage 1** runs `ruff` static analysis and `pytest` unit/breach tests; **Stage 2** provisions Python 3.12, Node 20, and Temurin Java 21 (with cached Apache JMeter 5.6.3), runs Newman, JMeter, and the OWASP Scanner against `demo-api`, publishes the full Markdown scorecard to **`$GITHUB_STEP_SUMMARY`**, and uploads all 4 HTML dashboards as build artifacts.
+   - Runs automatically on every `push` and `pull_request` to `main`, plus manual `workflow_dispatch` supporting custom `jmeter_threads`, `jmeter_loops`, `simulate_bola_vuln`, and `simulate_latency_ms` inputs.
+   - **Stage 1** runs `ruff` static analysis and `pytest` unit/breach tests; **Stage 2** provisions Python 3.12, Node 20, and Temurin Java 21 (with cached Apache JMeter 5.6.3), runs Newman, JMeter, and the OWASP Scanner against `demo-api`, publishes the full Markdown scorecard to **`$GITHUB_STEP_SUMMARY`**, and uploads all 4 HTML dashboards as downloadable build artifacts.
 2. **Enterprise Declarative Jenkins (`Jenkinsfile`):**
    - Parameterized pipeline (`API_PORT`, `JMETER_THREADS`, `JMETER_RAMP_UP`, `JMETER_LOOPS`, `SIMULATE_BOLA_VULN`, `SIMULATE_LATENCY_MS`).
-   - Executes **Functional (Newman)**, **Load (JMeter)**, and **Security (OWASP)** stages in a `parallel {}` block, enforces `evaluate_sla.py`, records Newman JUnit XML results, archives `reports/**/*`, and publishes all four HTML dashboards directly in Jenkins via `publishHTML`.
+   - Executes **Functional (Newman)**, **Load (JMeter)**, and **Security (OWASP)** stages concurrently in a `parallel {}` block, enforces `evaluate_sla.py`, records Newman JUnit XML results, archives `reports/**/*`, and publishes all four HTML dashboards directly in Jenkins via `publishHTML`.
 
 ---
 
@@ -327,7 +383,7 @@ $env:SIMULATE_LATENCY_MS="600"; python scripts/run_quality_gate.py; Remove-Item 
 - `v0.2.0-phase2` — 22-request Postman Functional & JSON Schema Contract collection, JWT chaining, and headless Newman + `htmlextra` runner
 - `v0.3.0-phase3` — Parameterized Apache JMeter 5.6.3 `.jmx` load plan, automated binary bootstrapper, and multi-layer SLA gate evaluator
 - `v0.4.0-phase4` — 12-control Python OWASP API Security Top 10 scanner, unified pipeline orchestrator, declarative `Jenkinsfile`, and GitHub Actions workflow
-- `v1.0.0` — Production portfolio release with 2x Retina live report screenshots, architectural documentation, open-source governance templates, and roadmap
+- `v1.0.0` — Initial production portfolio release with live report screenshots, architectural documentation, and open-source governance
 
 ---
 
@@ -344,9 +400,26 @@ To evolve **API Shield** further for large-scale distributed microservices, the 
 
 ---
 
-## 9. Contributing
+## 9. Contribution Guide & How to Extend API Shield
 
-Contributions, new OWASP probes, and additional load profiles are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and our [Code of Conduct](./CODE_OF_CONDUCT.md) before opening a Pull Request.
+Community contributions—new OWASP API Top 10 probes, SEPA contract scenarios, JMeter load profiles, CI/CD templates, and documentation improvements—are warmly welcomed!
+
+### Quick Contribution Steps
+
+1. **Fork & Branch:** Fork the repo on GitHub and create a focused branch (`git checkout -b feat/your-enhancement`).
+2. **Implement & Follow Conventions:**
+   - Adding a new **OWASP Security Check (`SEC-13`)**: add `_check_13_...` in `security/owasp_api_scanner.py` with isolated `X-Client-ID` headers and remediation text.
+   - Adding a new **REST Endpoint & Contract**: add strict Pydantic v2 (`extra="forbid"`) schemas in `demo-api/app/models.py` + JSON Schema Draft-07 tests in `postman/`.
+   - Adding a new **SLA Gate Metric**: declare the threshold in `config/sla_thresholds.json`, parse it in `scripts/evaluate_sla.py`, and add both PASS and BREACH unit tests in `scripts/tests/test_evaluate_sla.py`.
+3. **Verify Locally Before Opening a PR:**
+   ```bash
+   python -m ruff check demo-api security scripts
+   python -m pytest -v
+   python scripts/run_quality_gate.py
+   ```
+4. **Open a Pull Request:** Commit using [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat(security): add OWASP API6 transfer velocity check`) and fill out our Pull Request checklist.
+
+Read the full cookbook and architectural rules in **[`CONTRIBUTING.md`](./CONTRIBUTING.md)** and please uphold our **[`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)**.
 
 ---
 
