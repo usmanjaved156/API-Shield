@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DEBIAN_FRONTEND=noninteractive \
+    JMETER_VERSION=5.6.3
+
+# Install OpenJDK 21 (for Apache JMeter), Node.js 20 + npm (for Newman + htmlextra), and curl
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        gnupg \
+        openjdk-21-jre-headless \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && curl -fsSL "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" -o /tmp/jmeter.tgz \
+    && tar -xzf /tmp/jmeter.tgz -C /opt \
+    && ln -s "/opt/apache-jmeter-${JMETER_VERSION}/bin/jmeter" /usr/local/bin/jmeter \
+    && rm -rf /tmp/jmeter.tgz /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+COPY requirements.txt package.json package-lock.json ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && npm ci --no-audit --no-fund
+
+COPY . .
+
+CMD ["python", "scripts/run_quality_gate.py", "--skip-server-spawn"]

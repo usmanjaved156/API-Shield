@@ -1,0 +1,24 @@
+[project]
+name = "api-shield"
+version = "1.0.0"
+description = "Unified API Functional (Postman/Newman), Load Performance (Apache JMeter), and OWASP API Security Top 10 CI/CD Quality Gate Pipeline"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Muhammad Usman", email = "usmanjaved156@users.noreply.github.com" }
+]
+
+[tool.pytest.ini_options]
+testpaths = ["demo-api/tests", "scripts/tests"]
+pythonpath = [".", "demo-api"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 105
+exclude = [".venv", ".tools", "node_modules", "reports"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]

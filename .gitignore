@@ -1,0 +1,30 @@
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Newman dependencies
+node_modules/
+
+# Local bootstrapped binaries (Apache JMeter)
+.tools/
+
+# Generated pipeline reports & telemetry (screenshots in docs/screenshots/ are tracked)
+reports/
+jmeter.log
+*.jtl
+
+# Environment overrides & OS artifacts
+.env
+.env.local
+.DS_Store
+Thumbs.db
+*.log

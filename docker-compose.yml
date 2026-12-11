@@ -1,0 +1,38 @@
+services:
+  demo-api:
+    build:
+      context: ./demo-api
+      dockerfile: Dockerfile
+    container_name: euroshield-demo-api
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-euroshield-ci-deterministic-hmac-sha256-secret-key-2026}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-30}
+      SIMULATE_MISSING_HEADERS: ${SIMULATE_MISSING_HEADERS:-false}
+      SIMULATE_BOLA_VULN: ${SIMULATE_BOLA_VULN:-false}
+      SIMULATE_LATENCY_MS: ${SIMULATE_LATENCY_MS:-0}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  quality-gate:
+    profiles: ["gate"]
+    build:
+      context: .
+      dockerfile: ci/Dockerfile.gate
+    container_name: api-shield-quality-gate
+    depends_on:
+      demo-api:
+        condition: service_healthy
+    environment:
+      API_BASE_URL: http://demo-api:8000
+      JMETER_THREADS: ${JMETER_THREADS:-25}
+      JMETER_RAMP_UP: ${JMETER_RAMP_UP:-5}
+      JMETER_LOOPS: ${JMETER_LOOPS:-10}
+    volumes:
+      - ./reports:/workspace/reports
