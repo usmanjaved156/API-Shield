@@ -1,0 +1,739 @@
+{
+  "info": {
+    "_postman_id": "9a1c3f44-7e2b-4d19-8a61-0f5b92012026",
+    "name": "API Shield — EuroShield SEPA Functional & Contract Suite",
+    "description": "Enterprise Functional & JSON Schema Contract Regression Suite for the EuroShield SEPA Core Ledger REST API. Verifies readiness probes, OpenAPI 3.1 contract exposure, HS256 JWT token issuance & chaining, account ledger schemas, full SEPA transfer CRUD + idempotency + balance reconciliation, and negative OWASP authorization/validation boundaries.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Readiness & OpenAPI Contract Discovery",
+      "item": [
+        {
+          "name": "01.1 Reset Sandbox Ledger State",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK returned on deterministic sandbox reset', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Reset confirmation payload matches contract', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('reset_complete');",
+                  "    pm.expect(body.timestamp).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/test/reset"
+          }
+        },
+        {
+          "name": "01.2 Health Probe & JSON Schema Contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & response latency < 300ms', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(300);",
+                  "});",
+                  "pm.test('Health payload satisfies strict JSON Schema Draft-07', function () {",
+                  "    const schema = {",
+                  "        type: 'object',",
+                  "        required: ['status', 'service', 'version', 'environment', 'uptime_seconds', 'timestamp'],",
+                  "        additionalProperties: false,",
+                  "        properties: {",
+                  "            status: { type: 'string', enum: ['healthy'] },",
+                  "            service: { type: 'string', minLength: 3 },",
+                  "            version: { type: 'string', pattern: '^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$' },",
+                  "            environment: { type: 'string' },",
+                  "            uptime_seconds: { type: 'number', minimum: 0 },",
+                  "            timestamp: { type: 'string' }",
+                  "        }",
+                  "    };",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.test('Baseline OWASP defensive headers are present', function () {",
+                  "    pm.response.to.have.header('X-Content-Type-Options', 'nosniff');",
+                  "    pm.response.to.have.header('X-Frame-Options', 'DENY');",
+                  "    pm.response.to.have.header('Strict-Transport-Security');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/health"
+          }
+        },
+        {
+          "name": "01.3 Service Metadata & SLA Policy Contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & active OWASP security controls advertised', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.openapi_url).to.eql('/openapi.json');",
+                  "    pm.expect(body.security_controls).to.be.an('array').with.lengthOf.at.least(5);",
+                  "    pm.expect(body.sla_targets).to.have.property('p95_latency_ms');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/meta"
+          }
+        },
+        {
+          "name": "01.4 OpenAPI 3.1 Specification Discovery",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & valid OpenAPI 3.x specification returned', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const spec = pm.response.json();",
+                  "    pm.expect(spec.openapi).to.match(/^3\\./);",
+                  "    pm.expect(spec.paths).to.have.all.keys(",
+                  "        '/health',",
+                  "        '/api/v1/meta',",
+                  "        '/api/v1/auth/token',",
+                  "        '/api/v1/auth/me',",
+                  "        '/api/v1/accounts',",
+                  "        '/api/v1/accounts/{account_id}',",
+                  "        '/api/v1/transfers',",
+                  "        '/api/v1/transfers/{transfer_id}',",
+                  "        '/api/v1/transfers/{transfer_id}/cancel',",
+                  "        '/api/v1/admin/audit-logs',",
+                  "        '/api/v1/security/rate-check',",
+                  "        '/api/v1/test/reset'",
+                  "    );",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/openapi.json"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - OAuth2 JWT Authentication & Negative Auth Matrix",
+      "item": [
+        {
+          "name": "02.1 Issue Customer JWT Token (Alice) & Chain Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & Bearer JWT issued', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Token contract schema is valid and chained to environment', function () {",
+                  "    const schema = {",
+                  "        type: 'object',",
+                  "        required: ['access_token', 'token_type', 'expires_in', 'user_id', 'role'],",
+                  "        additionalProperties: false,",
+                  "        properties: {",
+                  "            access_token: { type: 'string', minLength: 30 },",
+                  "            token_type: { type: 'string', enum: ['Bearer'] },",
+                  "            expires_in: { type: 'integer', minimum: 60 },",
+                  "            user_id: { type: 'string', enum: ['USR-1001'] },",
+                  "            role: { type: 'string', enum: ['customer'] }",
+                  "        }",
+                  "    };",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "    const body = pm.response.json();",
+                  "    pm.environment.set('alice_token', body.access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{alice_email}}\",\n  \"password\": \"{{alice_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/token"
+          }
+        },
+        {
+          "name": "02.2 Issue Compliance Admin JWT Token & Chain Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & admin role claim verified', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('admin');",
+                  "    pm.environment.set('admin_token', body.access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/token"
+          }
+        },
+        {
+          "name": "02.3 Inspect Authenticated Principal (/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & principal matches Alice', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.user_id).to.eql('USR-1001');",
+                  "    pm.expect(body.primary_account_id).to.eql('ACC-DE-1001');",
+                  "});",
+                  "pm.test('No password hash or internal secret leaked in profile payload', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.not.have.property('password');",
+                  "    pm.expect(body).to.not.have.property('password_hash');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/auth/me"
+          }
+        },
+        {
+          "name": "02.4 [Negative] Invalid Password Rejected with 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 Unauthorized on wrong password', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Standardized error contract returned without stack trace', function () {",
+                  "    const err = pm.response.json();",
+                  "    pm.expect(err.error_code).to.eql('INVALID_CREDENTIALS');",
+                  "    pm.expect(err).to.have.all.keys('error_code', 'message', 'request_id', 'timestamp');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Client-ID", "value": "newman-neg-auth" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{alice_email}}\",\n  \"password\": \"WrongPassword#2026\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/token"
+          }
+        },
+        {
+          "name": "02.5 [Negative] Missing Authorization Header Rejected with 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 & WWW-Authenticate Bearer challenge header present', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.response.to.have.header('WWW-Authenticate', 'Bearer');",
+                  "    pm.expect(pm.response.json().error_code).to.eql('MISSING_AUTH_HEADER');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/accounts"
+          }
+        },
+        {
+          "name": "02.6 [Negative] Tampered JWT Signature Rejected with 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 INVALID_TOKEN when JWT signature is corrupted', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().error_code).to.eql('INVALID_TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}corruptedSig" }
+            ],
+            "url": "{{base_url}}/api/v1/accounts"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - SEPA Account Ledger & JSON Schema Contracts",
+      "item": [
+        {
+          "name": "03.1 List Scoped Customer SEPA Accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & customer sees only their own account', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.count).to.eql(1);",
+                  "    pm.expect(body.accounts[0].account_id).to.eql('ACC-DE-1001');",
+                  "});",
+                  "pm.test('Account list response validates against JSON Schema', function () {",
+                  "    const schema = {",
+                  "        type: 'object',",
+                  "        required: ['count', 'accounts'],",
+                  "        additionalProperties: false,",
+                  "        properties: {",
+                  "            count: { type: 'integer', minimum: 1 },",
+                  "            accounts: {",
+                  "                type: 'array',",
+                  "                items: {",
+                  "                    type: 'object',",
+                  "                    required: ['account_id', 'owner_user_id', 'owner_name', 'iban', 'bic', 'currency', 'balance', 'status', 'updated_at'],",
+                  "                    additionalProperties: false,",
+                  "                    properties: {",
+                  "                        account_id: { type: 'string' },",
+                  "                        owner_user_id: { type: 'string' },",
+                  "                        owner_name: { type: 'string' },",
+                  "                        iban: { type: 'string', pattern: '^DE[0-9]{20}$' },",
+                  "                        bic: { type: 'string' },",
+                  "                        currency: { type: 'string', enum: ['EUR'] },",
+                  "                        balance: { type: 'number', minimum: 0 },",
+                  "                        status: { type: 'string', enum: ['ACTIVE', 'FROZEN'] },",
+                  "                        updated_at: { type: 'string' }",
+                  "                    }",
+                  "                }",
+                  "            }",
+                  "        }",
+                  "    };",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/accounts"
+          }
+        },
+        {
+          "name": "03.2 Get Primary SEPA Account & Chain Baseline Balance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & EUR balance captured for reconciliation', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const acc = pm.response.json();",
+                  "    pm.expect(acc.iban).to.eql('DE89370400440532013000');",
+                  "    pm.expect(acc.balance).to.be.above(1000);",
+                  "    pm.environment.set('initial_balance', String(acc.balance));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/accounts/{{alice_account_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - SEPA Credit Transfer CRUD, Chaining & Idempotency",
+      "item": [
+        {
+          "name": "04.1 Initiate SEPA Credit Transfer (POST 201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('idem_key', 'newman-sepa-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created & X-Idempotent-Replay is false', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.response.to.have.header('X-Idempotent-Replay', 'false');",
+                  "});",
+                  "pm.test('Transfer contract schema validated and transfer_id chained', function () {",
+                  "    const schema = {",
+                  "        type: 'object',",
+                  "        required: ['transfer_id', 'source_account_id', 'owner_user_id', 'recipient_iban', 'recipient_name', 'amount', 'currency', 'reference', 'status', 'idempotency_key', 'created_at', 'updated_at'],",
+                  "        additionalProperties: false,",
+                  "        properties: {",
+                  "            transfer_id: { type: 'string', pattern: '^TRF-' },",
+                  "            source_account_id: { type: 'string', enum: ['ACC-DE-1001'] },",
+                  "            owner_user_id: { type: 'string', enum: ['USR-1001'] },",
+                  "            recipient_iban: { type: 'string' },",
+                  "            recipient_name: { type: 'string' },",
+                  "            amount: { type: 'number', enum: [320.5] },",
+                  "            currency: { type: 'string', enum: ['EUR'] },",
+                  "            reference: { type: 'string' },",
+                  "            status: { type: 'string', enum: ['PENDING'] },",
+                  "            idempotency_key: { type: 'string' },",
+                  "            created_at: { type: 'string' },",
+                  "            updated_at: { type: 'string' }",
+                  "        }",
+                  "    };",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "    pm.environment.set('created_transfer_id', pm.response.json().transfer_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idem_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{alice_account_id}}\",\n  \"recipient_iban\": \"{{bob_iban}}\",\n  \"recipient_name\": \"Bob Becker Engineering GmbH\",\n  \"amount\": 320.50,\n  \"currency\": \"EUR\",\n  \"reference\": \"SEPA Instant Contract Settlement #2026\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/transfers"
+          }
+        },
+        {
+          "name": "04.2 Verify Idempotent Replay Protection (POST 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & X-Idempotent-Replay true on duplicate retry', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.response.to.have.header('X-Idempotent-Replay', 'true');",
+                  "});",
+                  "pm.test('Returns identical transfer_id without duplicate creation', function () {",
+                  "    pm.expect(pm.response.json().transfer_id).to.eql(pm.environment.get('created_transfer_id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idem_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{alice_account_id}}\",\n  \"recipient_iban\": \"{{bob_iban}}\",\n  \"recipient_name\": \"Bob Becker Engineering GmbH\",\n  \"amount\": 320.50,\n  \"currency\": \"EUR\",\n  \"reference\": \"SEPA Instant Contract Settlement #2026\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/transfers"
+          }
+        },
+        {
+          "name": "04.3 Read Persisted SEPA Transfer Receipt (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & persisted fields match transfer request', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const trf = pm.response.json();",
+                  "    pm.expect(trf.transfer_id).to.eql(pm.environment.get('created_transfer_id'));",
+                  "    pm.expect(trf.amount).to.eql(320.5);",
+                  "    pm.expect(trf.status).to.eql('PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/transfers/{{created_transfer_id}}"
+          }
+        },
+        {
+          "name": "04.4 Cancel Pending SEPA Transfer (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & transfer transitions to CANCELLED', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const trf = pm.response.json();",
+                  "    pm.expect(trf.status).to.eql('CANCELLED');",
+                  "    pm.expect(trf.reference).to.include('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Automated regression recall verification\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/transfers/{{created_transfer_id}}/cancel"
+          }
+        },
+        {
+          "name": "04.5 Purge Cancelled SEPA Transfer (DELETE 204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204 No Content returned on delete', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/transfers/{{created_transfer_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Authorization Boundaries (BOLA/BFLA) & Validation Edge Cases",
+      "item": [
+        {
+          "name": "05.1 [Negative BOLA] Cross-Tenant Account Access Blocked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 FORBIDDEN_BOLA when Alice queries Bob account', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().error_code).to.eql('FORBIDDEN_BOLA');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/accounts/{{bob_account_id}}"
+          }
+        },
+        {
+          "name": "05.2 [Negative BFLA] Customer Blocked from Admin Audit Trail (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 FORBIDDEN_BFLA when customer queries admin audit endpoint', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().error_code).to.eql('FORBIDDEN_BFLA');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/admin/audit-logs"
+          }
+        },
+        {
+          "name": "05.3 [Negative Validation] Malformed IBAN & Negative Amount Rejected (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422 VALIDATION_ERROR on invalid IBAN and negative EUR amount', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    const err = pm.response.json();",
+                  "    pm.expect(err.error_code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{alice_account_id}}\",\n  \"recipient_iban\": \"INVALID-IBAN-999\",\n  \"recipient_name\": \"Malformed Target\",\n  \"amount\": -50.00,\n  \"currency\": \"EUR\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/transfers"
+          }
+        },
+        {
+          "name": "05.4 [Positive RBAC] Compliance Admin Queries Audit Trail (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK & audit events returned for admin role', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.count).to.be.above(2);",
+                  "    pm.expect(body.events[0]).to.have.all.keys('event_id', 'actor_user_id', 'action', 'resource_id', 'outcome', 'timestamp');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/admin/audit-logs"
+          }
+        },
+        {
+          "name": "05.5 Verify Ledger Balance Exact Reconciliation After Cancellation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Final EUR balance equals baseline balance after cancelled transfer refund', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const expected = parseFloat(pm.environment.get('initial_balance'));",
+                  "    pm.expect(pm.response.json().balance).to.eql(expected);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{alice_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/accounts/{{alice_account_id}}"
+          }
+        }
+      ]
+    }
+  ]
+}
